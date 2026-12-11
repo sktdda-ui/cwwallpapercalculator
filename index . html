@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CW 벽지 계산기</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6f3;color:#18392b;font-family:Arial,sans-serif}
+main{max-width:680px;margin:auto;padding:16px}
+header{background:#174b35;color:white;padding:26px;border-radius:18px}
+h1{font-size:29px;margin:10px 0}
+h2{font-size:19px;margin:0 0 15px}
+section{background:white;padding:20px;margin:14px 0;border-radius:16px}
+label{display:block;margin-top:10px;font-size:15px}
+input,select,button,textarea{width:100%;padding:14px;margin:6px 0;font-size:16px;border:1px solid #b9c8bf;border-radius:9px}
+button{background:#174b35;color:white;border:0;font-weight:bold;cursor:pointer}
+select,input,textarea{background:white;color:#18392b}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.room{padding:12px 0;border-bottom:1px solid #ddd}
+small{display:block;line-height:1.7;color:#65756b}
+#result{font-size:40px;font-weight:bold;margin:16px 0}
+#recommend{background:#eef5ef;padding:16px;border-radius:10px;line-height:1.8}
+textarea{min-height:140px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div>CW 도매인테리어</div>
+<h1>CW 벽지 계산기</h1>
+<div>우리 집에 필요한 벽지 수량을 알아보세요.</div>
+</header>
+
+<section>
+<h2>01. 구매 유형</h2>
+<select id="kind">
+<option>일반벽지</option>
+<option>풀바른벽지</option>
+</select>
+</section>
+
+<section>
+<h2>02. 계산 방법</h2>
+<select id="mode">
+<option value="simple">아파트 평수로 간편 계산</option>
+<option value="exact">실제 치수로 정밀 계산</option>
+</select>
+</section>
+
+<section>
+<h2>03. 벽지 종류</h2>
+<select id="paper">
+<option value="106,1560,5">실크벽지 (5평)</option>
+<option value="93,1750,5">광폭합지 (5평)</option>
+<option value="53,6250,10">소폭합지 (10평)</option>
+</select>
+</section>
+
+<section>
+<h2>04. 시공 범위</h2>
+<select id="scope">
+<option value="wall">벽면만</option>
+<option value="ceil">천장만</option>
+<option value="all">벽면과 천장 전체</option>
+</select>
+
+<div id="simple">
+<label>아파트 공급면적 (평)</label>
+<input id="area" type="number" min="0.1" step="0.1" placeholder="예: 32">
+<small>전용면적이 아닌 공급면적을 입력해 주세요.</small>
+</div>
+
+<div id="exact" hidden>
+<small>실제 치수를 cm 단위로 입력해 주세요.</small>
+<div id="rooms"></div>
+<button id="add">+ 공간 추가</button>
+<label>재단 여유분 (cm)</label>
+<input id="extra" type="number" min="0" value="10">
+<small>재단 여유분은 5~10cm를 권장합니다.</small>
+</div>
+</section>
+
+<section>
+<button id="calc">벽지 수량 계산하기</button>
+<h2 style="margin-top:20px">예상 구매 수량</h2>
+<div id="result">-</div>
+<p id="detail"></p>
+<div id="recommend" hidden></div>
+
+<div id="cut" hidden>
+<h2 style="margin-top:20px">풀바른벽지 배송 메시지</h2>
+<textarea id="msg" readonly></textarea>
+<button id="copy">배송 메시지 복사</button>
+<small>배송 메시지에 기재된 길이 그대로 재단됩니다.</small>
+</div>
+
+<small style="margin-top:18px">
+본 계산 결과는 예상 수량입니다.
+실제 구조, 재단 손실 및 무늬 맞춤에 따라 필요 수량이 달라질 수 있습니다.
+간편 계산 시 약 5~10평 정도 여유 있게 구매하시는 것을 권장합니다.
+부족한 벽지는 낱롤로 추가 구매할 수 있으나 생산번호에 따라 색상 차이가 발생할 수 있습니다.
+</small>
+</section>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+
+function addRoom(){
+let d=document.createElement('div');
+d.className='room';
+d.innerHTML=`
+<div class="grid">
+<label>가로 (cm)
+<input class="w" type="number" min="1" placeholder="400">
+</label>
+<label>세로 (cm)
+<input class="l" type="number" min="1" placeholder="300">
+</label>
+<label>높이 (cm)
+<input class="h" type="number" min="1" placeholder="230">
+</label>
+</div>
+<button type="button" class="remove">공간 삭제</button>`;
+d.querySelector('.remove').onclick=()=>{
+if($('rooms').children.length>1){
+d.remove();
+reset();
+}
+};
+$('rooms').append(d);
+reset();
+}
+
+function reset(){
+$('result').textContent='-';
+$('detail').textContent='';
+$('cut').hidden=true;
+$('recommend').hidden=true;
+}
+
+function sync(){
+let exact=$('mode').value==='exact';
+$('exact').hidden=!exact;
+$('simple').hidden=exact;
+reset();
+}
+
+addRoom();
+$('add').onclick=addRoom;
+
+['mode','kind','paper','scope'].forEach(id=>{
+$(id).onchange=sync;
+});
+
+document.addEventListener('input',e=>{
+if(e.target.matches('input'))reset();
+});
+
+function pack(cuts,L){
+let bins=[];
+cuts.sort((a,b)=>b-a);
+for(let c of cuts){
+let best=-1;
+for(let i=0;i<bins.length;i++){
+if(bins[i]>=c&&(best<0||bins[i]<bins[best])){
+best=i;
+}
+}
+if(best<0){
+bins.push(L-c);
+}else{
+bins[best]-=c;
+}
+}
+return bins.length;
+}
+
+$('calc').onclick=()=>{
+reset();
+
+let [W,L,P]=$('paper').value.split(',').map(Number);
+let scope=$('scope').value;
+let pasted=$('kind').value==='풀바른벽지';
+
+if($('mode').value==='simple'){
+let area=Number($('area').value);
+
+if(!(area>0&&area<=10000)){
+alert('공급면적을 정확히 입력해 주세요.');
+return;
+}
+
+let ratio={wall:1.8,ceil:0.9,all:2.7}[scope];
+let total=area*ratio;
+let rolls=Math.ceil(total/P-1e-9);
+let min=Math.ceil((total+5)/P-1e-9);
+let max=Math.ceil((total+10)/P-1e-9);
+
+$('result').textContent=rolls+'롤';
+$('detail').textContent='예상 도배 면적: '+total.toFixed(1)+'평';
+$('recommend').hidden=false;
+$('recommend').textContent='여유분 포함 권장 구매 수량: '+min+'~'+max+'롤';
+
+if(pasted){
+$('detail').textContent+=' / 재단 주문은 정밀 계산을 이용해 주세요.';
+}
+return;
+}
+
+let cuts=[];
+let lines=[];
+let extra=Number($('extra').value);
+let index=0;
+
+if(!(extra>=0&&extra<=1000)){
+alert('재단 여유분을 확인해 주세요.');
+return;
+}
+
+for(let room of $('rooms').children){
+index++;
+
+let w=Number(room.querySelector('.w').value);
+let l=Number(room.querySelector('.l').value);
+let h=Number(room.querySelector('.h').value);
+
+if(!(w>0&&l>0&&Math.max(w,l,h)<=10000&&(scope==='ceil'||h>0))){
+alert(index+'번 공간의 치수를 확인해 주세요.');
+return;
+}
+
+function addCuts(name,len,count){
+len=Math.ceil(len);
+for(let i=0;i<count;i++){
+cuts.push(len);
+}
+lines.push('공간 '+index+' '+name+' '+len+'cm '+count+'장');
+}
+
+if(scope!=='ceil'){
+let count=2*Math.ceil(w/W)+2*Math.ceil(l/W);
+addCuts('벽면',h+extra,count);
+}
+
+if(scope!=='wall'){
+let a=Math.ceil(w/W);
+let b=Math.ceil(l/W);
+
+if((l+extra)*a<=(w+extra)*b){
+addCuts('천장',l+extra,a);
+}else{
+addCuts('천장',w+extra,b);
+}
+}
+}
+
+if(cuts.some(c=>c>L)){
+alert('벽지 한 롤의 길이를 초과하는 재단 치수가 있습니다.');
+return;
+}
+
+let rolls=pack(cuts,L);
+
+$('result').textContent=rolls+'롤';
+$('detail').textContent='총 재단 장수: '+cuts.length+'장';
+
+if(pasted){
+$('cut').hidden=false;
+$('msg').value=lines.join('\n')+'\n위 치수대로 재단해 주세요.';
+$('copy').textContent='배송 메시지 복사';
+}
+};
+
+$('copy').onclick=async()=>{
+try{
+await navigator.clipboard.writeText($('msg').value);
+$('copy').textContent='복사 완료';
+}catch(e){
+$('msg').focus();
+$('msg').select();
+$('msg').setSelectionRange(0,99999);
+alert('선택된 배송 메시지를 직접 복사해 주세요.');
+}
+};
+</script>
+</body>
+</html>
